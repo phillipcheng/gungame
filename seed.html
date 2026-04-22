@@ -99,18 +99,19 @@
 
 <div id="wrap">
   <canvas id="game" width="1280" height="720" tabindex="0"></canvas>
+  <button id="backToLobbyBtn" class="btn" style="position: absolute; top: 20px; left: 20px; z-index: 5; display: none;">BACK TO LOBBY</button>
 </div>
 
 <div id="overlay">
   <h1>GUN GAME 2.0</h1>
-  <div class="subtitle">2 PLAYER LOCAL ARENA</div>
+  <div class="subtitle">ARENA SHOOTER</div>
 
   <div class="mode-info">
     Race through <b>14 weapons</b>. Each kill = promotion. First to kill with the final <b>KNIFE</b> wins. Knife kills <b>demote</b> the victim. Now with destruction, power-ups, ultimates, kill streaks, and airstrikes.
   </div>
 
   <div class="feature-grid">
-    <div class="feature"><b>⚡ Ultimates</b> — Charge by dealing damage, Q/' to unleash</div>
+    <div class="feature"><b>⚡ Ultimates</b> — Charge by dealing damage, V/' to unleash</div>
     <div class="feature"><b>💥 Destructible walls</b> — Shoot them to crumble cover</div>
     <div class="feature"><b>🎁 Power-ups</b> — Damage, speed, shield, triple-shot, more</div>
     <div class="feature"><b>🛢️ Explosive barrels</b> — Chain reactions</div>
@@ -121,18 +122,18 @@
     <div class="feature"><b>🎯 Shell casings & smoke</b> — Juicy feedback</div>
   </div>
 
-  <div class="controls">
+  <div class="controls" id="controlsDisplay">
     <div class="player-card p1-card">
       <h3>PLAYER 1 (BLUE)</h3>
       <ul>
         <li><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move</li>
-        <li><span class="key">F</span> Shoot</li>
+        <li><span class="key">Space</span> Shoot</li>
         <li><span class="key">G</span> Reload</li>
-        <li><span class="key">⇧ Shift</span> Dash</li>
-        <li><span class="key">Q</span> Ultimate</li>
+        <li><span class="key">B</span> Dash</li>
+        <li><span class="key">V</span> Ultimate</li>
       </ul>
     </div>
-    <div class="player-card p2-card">
+    <div class="player-card p2-card" id="p2Controls">
       <h3>PLAYER 2 (ORANGE)</h3>
       <ul>
         <li><span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span> Move</li>
@@ -144,8 +145,12 @@
     </div>
   </div>
 
-  <button class="btn" id="startBtn">START MATCH</button>
-  <p style="margin-top:10px;font-size:11px;color:#667;">Click arena to focus • R = restart • P = pause</p>
+
+  <div style="margin-top: 20px; display: flex; gap: 20px; justify-content: center;">
+    <button class="btn" id="singlePlayerBtn">1 PLAYER VS CPU</button>
+    <button class="btn" id="multiPlayerBtn">2 PLAYER LOCAL</button>
+  </div>
+  <p style="margin-top:10px;font-size:11px;color:#667;">Click arena to focus • R = restart • Z = pause</p>
 </div>
 
 <script>
@@ -156,8 +161,13 @@
 var canvas = document.getElementById('game');
 var ctx = canvas.getContext('2d');
 var overlay = document.getElementById('overlay');
-var startBtn = document.getElementById('startBtn');
+var singlePlayerBtn = document.getElementById('singlePlayerBtn');
+var multiPlayerBtn = document.getElementById('multiPlayerBtn');
+var backToLobbyBtn = document.getElementById('backToLobbyBtn');
 var W = canvas.width, H = canvas.height;
+
+// Game mode: 'single' or 'multi'
+var gameMode = 'multi';
 
 function fitCanvas(){
   var wrap = document.getElementById('wrap');
@@ -169,6 +179,43 @@ function fitCanvas(){
 }
 window.addEventListener('resize', fitCanvas);
 fitCanvas();
+
+// ======== USER NAME ========
+function getUserName(){
+  try {
+    // Try to get username from various sources
+    if (typeof navigator !== 'undefined') {
+      // Try to get from user agent data
+      if (navigator.userAgentData && navigator.userAgentData.platform) {
+        var platform = navigator.userAgentData.platform;
+        if (platform.includes('Windows')) {
+          // Try to extract from Windows environment
+          return process && process.env && process.env.USERNAME || 'Player';
+        } else if (platform.includes('Linux') || platform.includes('Mac')) {
+          // Try to extract from Unix-like environment
+          return process && process.env && (process.env.USER || process.env.LOGNAME) || 'Player';
+        }
+      }
+
+      // Fallback: try to get from URL params or other sources
+      var urlParams = new URLSearchParams(window.location.search);
+      var urlUser = urlParams.get('user') || urlParams.get('username');
+      if (urlUser) return urlUser;
+    }
+
+    // If all else fails, try to get system username (this works in some environments)
+    var username = '';
+    try {
+      username = require('os').userInfo().username;
+    } catch(e) {
+      // Try alternative method
+      username = process.env.USER || process.env.USERNAME || process.env.LOGNAME || 'Player';
+    }
+    return username || 'Player';
+  } catch(e) {
+    return 'Player';
+  }
+}
 
 // ======== AUDIO ========
 var audioCtx = null;
@@ -277,7 +324,7 @@ var WEAPONS = [
   { name: 'SHOTGUN',      color:'#ff6b3a', dmg: 14, fireRate: 600, speed: 13, spread: 0.18, ammo: 6,  reload: 1400, shots: 6, sfx:'shotgun',  bulletLen: 8 },
   { name: 'CROSSBOW',     color:'#9d6bff', dmg: 55, fireRate: 500, speed: 20, spread: 0.01, ammo: 4,  reload: 1300, shots: 1, sfx:'crossbow', bulletLen: 16, piercing: true },
   { name: 'RIFLE',        color:'#9dff3a', dmg: 30, fireRate: 160, speed: 18, spread: 0.05, ammo: 20, reload: 1200, shots: 1, sfx:'rifle',    bulletLen: 12 },
-  { name: 'FLAMETHROWER', color:'#ff8a3a', dmg: 8,  fireRate: 50,  speed: 8,  spread: 0.22, ammo: 60, reload: 1600, shots: 1, sfx:'flame',    bulletLen: 14, flame: true },
+  { name: 'FLAMETHROWER', color:'#ff8a3a', dmg: 8,  fireRate: 50,  speed: 11, spread: 0.22, ammo: 60, reload: 1600, shots: 1, sfx:'flame',    bulletLen: 14, flame: true },
   { name: 'SNIPER',       color:'#3a9dff', dmg: 80, fireRate: 900, speed: 30, spread: 0,    ammo: 3,  reload: 1600, shots: 1, sfx:'sniper',   bulletLen: 18, piercing: true },
   { name: 'MINIGUN',      color:'#ffff3a', dmg: 10, fireRate: 55,  speed: 17, spread: 0.14, ammo: 50, reload: 1800, shots: 1, sfx:'minigun',  bulletLen: 7 },
   { name: 'LASER',        color:'#ff3aff', dmg: 22, fireRate: 150, speed: 26, spread: 0,    ammo: 18, reload: 1300, shots: 1, sfx:'laser',    bulletLen: 22 },
@@ -379,9 +426,10 @@ function buildArena(){
 }
 
 // ======== PLAYER ========
-function makePlayer(id, x, y, color){
+function makePlayer(id, x, y, color, name){
   return {
     id: id,
+    name: name || ('Player ' + (id + 1)),
     x: x, y: y, vx: 0, vy: 0,
     r: 18, color: color,
     angle: id === 0 ? 0 : Math.PI,
@@ -414,9 +462,13 @@ var SPAWN_POINTS = [
 ];
 
 function resetMatch(){
+  var userName = getUserName();
+  var p1Name = userName || 'Player 1';
+  var p2Name = gameMode === 'single' ? 'CPU' : 'Player 2';
+
   state.players = [
-    makePlayer(0, SPAWN_POINTS[0].x, SPAWN_POINTS[0].y, '#3a9dff'),
-    makePlayer(1, SPAWN_POINTS[1].x, SPAWN_POINTS[1].y, '#ff6b3a')
+    makePlayer(0, SPAWN_POINTS[0].x, SPAWN_POINTS[0].y, '#3a9dff', p1Name),
+    makePlayer(1, SPAWN_POINTS[1].x, SPAWN_POINTS[1].y, '#ff6b3a', p2Name)
   ];
   state.bullets = [];
   state.particles = [];
@@ -457,7 +509,7 @@ window.addEventListener('keydown', function(e){
   if (k === 'r' || k === 'R') {
     if (state.running || state.winner >= 0) { overlay.classList.add('hidden'); startMatch(); }
   }
-  if (k === 'p' || k === 'P') { if (state.running) state.paused = !state.paused; }
+  if (k === 'z' || k === 'Z') { if (state.running) state.paused = !state.paused; }
 });
 
 window.addEventListener('keyup', function(e){
@@ -754,7 +806,7 @@ function killPlayer(p, from, weapon){
 
     for (var si = STREAKS.length - 1; si >= 0; si--) {
       if (from.streak === STREAKS[si].at) {
-        announce('P' + (from.id+1) + ' ' + STREAKS[si].name, STREAKS[si].color);
+        announce(from.name.toUpperCase() + ' ' + STREAKS[si].name, STREAKS[si].color);
         sfxKillstreak(from.streak);
         break;
       }
@@ -786,7 +838,7 @@ function killPlayer(p, from, weapon){
     from.hp = Math.min(from.maxHp, from.hp + 25);
 
     state.killFeed.push({
-      text: 'P' + (from.id+1) + ' ➜ P' + (p.id+1),
+      text: from.name + ' ➜ ' + p.name,
       weapon: weapon ? (weapon.name || '') : '',
       color: from.color,
       life: 3500, max: 3500
@@ -947,15 +999,15 @@ function triggerUltimate(p){
 
   if (ult === 'berserk') {
     p.ultActive = 5000;
-    announce('P' + (p.id+1) + ' BERSERK!', p.color);
+    announce(p.name.toUpperCase() + ' BERSERK!', p.color);
     sfxUltActivate();
   } else if (ult === 'ghost') {
     p.ultActive = 4000;
-    announce('P' + (p.id+1) + ' GHOST MODE!', '#9d6bff');
+    announce(p.name.toUpperCase() + ' GHOST MODE!', '#9d6bff');
     sfxUltActivate();
   } else if (ult === 'nuke') {
     p.ultActive = 100;
-    announce('P' + (p.id+1) + ' NUKE!', '#ff3a3a');
+    announce(p.name.toUpperCase() + ' NUKE!', '#ff3a3a');
     p.invuln = Math.max(p.invuln, 600);
     createExplosion(p.x, p.y, 180, 70, p.id);
     state.screenShake = 30;
@@ -1035,7 +1087,7 @@ function tick(now){
     ctx.textAlign = 'center';
     ctx.fillText('PAUSED', W/2, H/2);
     ctx.font = '18px Courier New';
-    ctx.fillText('Press P to resume', W/2, H/2 + 40);
+    ctx.fillText('Press Z to resume', W/2, H/2 + 40);
     ctx.restore();
   }
 
@@ -1049,15 +1101,20 @@ function update(dt){
 
   handlePlayerInput(p1, {
     up: keys['w'], down: keys['s'], left: keys['a'], right: keys['d'],
-    shoot: keys['f'], reload: keys['g'],
-    dash: keys['shift'], ult: keys['q']
+    shoot: keys[' '], reload: keys['g'],
+    dash: keys['b'], ult: keys['v']
   }, dt);
 
-  handlePlayerInput(p2, {
-    up: keys['arrowup'], down: keys['arrowdown'], left: keys['arrowleft'], right: keys['arrowright'],
-    shoot: keys['.'], reload: keys['/'],
-    dash: keys['enter'], ult: keys["'"]
-  }, dt);
+  // Use CPU AI for player 2 in single-player mode
+  if (gameMode === 'single') {
+    handlePlayerInput(p2, getCPUInput(p2, dt), dt);
+  } else {
+    handlePlayerInput(p2, {
+      up: keys['arrowup'], down: keys['arrowdown'], left: keys['arrowleft'], right: keys['arrowright'],
+      shoot: keys['.'], reload: keys['/'],
+      dash: keys['enter'], ult: keys["'"]
+    }, dt);
+  }
 
   // Players
   for (var i = 0; i < state.players.length; i++) {
@@ -1349,6 +1406,587 @@ function update(dt){
     state.shakeX = 0; state.shakeY = 0;
   }
 }
+
+// ======== CPU AI - SUPER SMART ========
+function getCPUInput(cpuPlayer, dt) {
+  var humanPlayer = state.players[1 - cpuPlayer.id];
+  if (!humanPlayer.alive || !cpuPlayer.alive) {
+    return { up: false, down: false, left: false, right: false, shoot: false, reload: false, dash: false, ult: false };
+  }
+
+  var input = { up: false, down: false, left: false, right: false, shoot: false, reload: false, dash: false, ult: false };
+
+  // Calculate distance and angle to human player
+  var dx = humanPlayer.x - cpuPlayer.x;
+  var dy = humanPlayer.y - cpuPlayer.y;
+  var distToPlayer = Math.hypot(dx, dy);
+  var angleToPlayer = Math.atan2(dy, dx);
+
+  // Get current weapon and analyze tactical situation
+  var weapon = WEAPONS[cpuPlayer.weaponLevel];
+  var humanWeapon = WEAPONS[humanPlayer.weaponLevel];
+
+  // ==== ADVANCED TACTICAL ANALYSIS ====
+  var tacticalState = analyzeBattlefield(cpuPlayer, humanPlayer);
+
+  // ==== STRATEGIC DECISION MAKING ====
+  var strategy = determineStrategy(cpuPlayer, humanPlayer, tacticalState);
+
+  // ==== MOVEMENT CALCULATION ====
+  var movement = calculateAdvancedMovement(cpuPlayer, humanPlayer, strategy, tacticalState, dt);
+
+  // ==== SHOOTING LOGIC ====
+  var shooting = calculateAdvancedShooting(cpuPlayer, humanPlayer, strategy, tacticalState, dt);
+
+  // ==== SPECIAL ABILITIES ====
+  var abilities = calculateAbilities(cpuPlayer, humanPlayer, strategy, tacticalState);
+
+  // Apply all calculated inputs
+  input.left = movement.left;
+  input.right = movement.right;
+  input.up = movement.up;
+  input.down = movement.down;
+  input.shoot = shooting.shoot;
+  input.reload = abilities.reload;
+  input.dash = abilities.dash;
+  input.ult = abilities.ult;
+
+  return input;
+}
+
+// Advanced battlefield analysis
+function analyzeBattlefield(cpu, human) {
+  var state = {
+    // Distance and positioning
+    distToHuman: Math.hypot(human.x - cpu.x, human.y - cpu.y),
+    angleToHuman: Math.atan2(human.y - cpu.y, human.x - cpu.x),
+
+    // Health comparison
+    hpAdvantage: cpu.hp - human.hp,
+    hpRatio: cpu.hp / Math.max(1, human.hp),
+
+    // Weapon comparison
+    weaponAdvantage: cpu.weaponLevel - human.weaponLevel,
+
+    // Map position analysis
+    nearCover: findNearestCover(cpu),
+    inDangerZone: isInDangerZone(cpu),
+    controlledArea: calculateControlledArea(cpu, human),
+
+    // Power-up opportunities
+    nearbyPowerups: findNearbyPowerups(cpu),
+    powerupPriority: calculatePowerupPriority(cpu, human),
+
+    // Threat assessment
+    threatLevel: calculateThreatLevel(cpu, human),
+    escapePaths: findEscapePaths(cpu, human),
+
+    // Prediction
+    humanVelocity: { x: human.vx, y: human.vy },
+    predictedHumanPos: predictPlayerPosition(human, 300), // 300ms ahead
+
+    // Environmental hazards
+    nearBarrels: findNearbyBarrels(cpu),
+    airstrikeRisk: calculateAirstrikeRisk(cpu),
+    bulletDanger: calculateIncomingBulletDanger(cpu)
+  };
+
+  return state;
+}
+
+// Strategic decision engine
+function determineStrategy(cpu, human, tactical) {
+  var weapon = WEAPONS[cpu.weaponLevel];
+  var humanWeapon = WEAPONS[human.weaponLevel];
+
+  // Base strategy on weapon type and tactical situation
+  var strategy = {
+    mode: 'engage', // engage, retreat, hunt, ambush, powerup
+    preferredDistance: 150,
+    aggressiveness: 0.5,
+    riskTolerance: 0.5,
+    priority: 'kill' // kill, survive, powerup, position
+  };
+
+  // Weapon-specific strategies
+  if (weapon.melee) {
+    strategy.mode = 'hunt';
+    strategy.preferredDistance = 30;
+    strategy.aggressiveness = 0.9;
+    strategy.priority = 'kill';
+  } else if (weapon.name === 'SNIPER' || weapon.name === 'RAILGUN') {
+    strategy.mode = 'ambush';
+    strategy.preferredDistance = 350;
+    strategy.aggressiveness = 0.3;
+    strategy.priority = 'position';
+  } else if (weapon.name === 'SHOTGUN' || weapon.name === 'FLAMETHROWER') {
+    strategy.mode = 'hunt';
+    strategy.preferredDistance = 80;
+    strategy.aggressiveness = 0.8;
+  } else if (weapon.explosive) {
+    strategy.mode = 'engage';
+    strategy.preferredDistance = 180;
+    strategy.aggressiveness = 0.6;
+  }
+
+  // Adjust based on health situation
+  if (cpu.hp < 30) {
+    strategy.mode = 'retreat';
+    strategy.aggressiveness = 0.2;
+    strategy.riskTolerance = 0.1;
+    strategy.priority = 'survive';
+  } else if (tactical.hpAdvantage > 50) {
+    strategy.aggressiveness += 0.3;
+    strategy.riskTolerance += 0.2;
+  }
+
+  // Adjust based on weapon level difference
+  if (tactical.weaponAdvantage < -2) {
+    strategy.mode = 'retreat';
+    strategy.priority = 'survive';
+  } else if (tactical.weaponAdvantage > 2) {
+    strategy.aggressiveness += 0.4;
+    strategy.mode = 'hunt';
+  }
+
+  // Power-up opportunities
+  if (tactical.powerupPriority > 0.7 && cpu.hp > 50) {
+    strategy.mode = 'powerup';
+    strategy.priority = 'powerup';
+  }
+
+  // Environmental considerations
+  if (tactical.airstrikeRisk > 0.5) {
+    strategy.mode = 'retreat';
+    strategy.aggressiveness = 0.1;
+  }
+
+  return strategy;
+}
+
+// Advanced movement calculation
+function calculateAdvancedMovement(cpu, human, strategy, tactical, dt) {
+  var movement = { left: false, right: false, up: false, down: false };
+  var moveX = 0, moveY = 0;
+
+  // Primary movement goal based on strategy
+  if (strategy.mode === 'retreat') {
+    // Find best escape path
+    var escape = tactical.escapePaths[0];
+    if (escape) {
+      moveX = escape.x - cpu.x;
+      moveY = escape.y - cpu.y;
+    } else {
+      // Emergency retreat - move away from human
+      moveX = -(human.x - cpu.x);
+      moveY = -(human.y - cpu.y);
+    }
+  } else if (strategy.mode === 'powerup' && tactical.nearbyPowerups.length > 0) {
+    // Move toward highest priority power-up
+    var target = tactical.nearbyPowerups[0];
+    moveX = target.x - cpu.x;
+    moveY = target.y - cpu.y;
+  } else if (strategy.mode === 'ambush') {
+    // Find optimal sniping position
+    var snipePos = findOptimalSnipePosition(cpu, human, tactical);
+    moveX = snipePos.x - cpu.x;
+    moveY = snipePos.y - cpu.y;
+  } else {
+    // Standard engagement movement with distance management
+    var targetDist = strategy.preferredDistance;
+    var currentDist = tactical.distToHuman;
+
+    if (currentDist > targetDist + 100) {
+      // Move toward predicted position, not current position
+      moveX = tactical.predictedHumanPos.x - cpu.x;
+      moveY = tactical.predictedHumanPos.y - cpu.y;
+    } else if (currentDist < targetDist - 100) {
+      moveX = -(human.x - cpu.x);
+      moveY = -(human.y - cpu.y);
+    } else {
+      // Advanced strafing - perpendicular movement with prediction
+      var strafeAngle = tactical.angleToHuman + Math.PI/2;
+      var strafeDir = Math.sin(state.time * 0.015) > 0 ? 1 : -1; // Much faster direction changes
+
+      // Add random repositioning movements to keep CPU active
+      var reposition = Math.sin(state.time * 0.008 + cpu.x * 0.01) * 0.4;
+      var circleMovement = Math.cos(state.time * 0.012 + cpu.y * 0.01) * 0.3;
+
+      moveX = Math.cos(strafeAngle) * strafeDir + reposition * Math.cos(tactical.angleToHuman);
+      moveY = Math.sin(strafeAngle) * strafeDir + reposition * Math.sin(tactical.angleToHuman) + circleMovement;
+    }
+  }
+
+  // Normalize movement vector
+  var moveMag = Math.hypot(moveX, moveY);
+  if (moveMag > 0) {
+    moveX /= moveMag;
+    moveY /= moveMag;
+  }
+
+  // Advanced obstacle avoidance with multiple look-ahead distances
+  var avoidResult = avoidObstacles(cpu, moveX, moveY);
+  moveX = avoidResult.x;
+  moveY = avoidResult.y;
+
+  // Cover seeking behavior
+  if (tactical.bulletDanger > 0.5 || cpu.hp < 40) {
+    var coverDir = seekCover(cpu, human, tactical);
+    moveX = moveX * 0.7 + coverDir.x * 0.3;
+    moveY = moveY * 0.7 + coverDir.y * 0.3;
+  }
+
+  // Barrel avoidance (explosive hazards)
+  var barrelAvoid = avoidExplosiveBarrels(cpu, tactical.nearBarrels);
+  moveX += barrelAvoid.x * 0.4;
+  moveY += barrelAvoid.y * 0.4;
+
+  // Final boundary check to prevent out-of-bounds movement
+  if (cpu.x <= cpu.r + 10) moveX = Math.max(0, moveX); // Near left edge
+  if (cpu.x >= W - cpu.r - 10) moveX = Math.min(0, moveX); // Near right edge
+  if (cpu.y <= cpu.r + 10) moveY = Math.max(0, moveY); // Near top edge
+  if (cpu.y >= H - cpu.r - 10) moveY = Math.min(0, moveY); // Near bottom edge
+
+  // Apply movement with higher sensitivity for more active movement
+  movement.left = moveX < -0.08;
+  movement.right = moveX > 0.08;
+  movement.up = moveY < -0.08;
+  movement.down = moveY > 0.08;
+
+  return movement;
+}
+
+// Advanced shooting calculation with prediction and optimization
+function calculateAdvancedShooting(cpu, human, strategy, tactical, dt) {
+  var weapon = WEAPONS[cpu.weaponLevel];
+  var shooting = { shoot: false };
+
+  // Don't shoot if out of ammo or reloading
+  if (cpu.ammo <= 0 || cpu.reloading) {
+    return shooting;
+  }
+
+  // Advanced aim prediction
+  var aimTarget = calculateOptimalAimPoint(cpu, human, weapon, tactical);
+  var aimAngle = Math.atan2(aimTarget.y - cpu.y, aimTarget.x - cpu.x);
+
+  // Update CPU facing angle with smooth tracking
+  var angleDiff = normalizeAngle(aimAngle - cpu.angle);
+  var turnSpeed = weapon.melee ? 0.25 : 0.15;
+  cpu.angle += Math.sign(angleDiff) * Math.min(Math.abs(angleDiff), turnSpeed);
+
+  // Shooting decision with multiple factors
+  var shouldShoot = false;
+  var aimAccuracy = Math.abs(normalizeAngle(aimAngle - cpu.angle));
+
+  // Basic accuracy threshold (weapon-dependent)
+  var accuracyThreshold = weapon.melee ? 0.5 : (weapon.spread > 0.1 ? 0.4 : 0.1);
+
+  if (aimAccuracy < accuracyThreshold) {
+    var shotChance = calculateShotProbability(cpu, human, weapon, tactical, aimAccuracy);
+    shouldShoot = Math.random() < shotChance;
+  }
+
+  // Special weapon considerations
+  if (weapon.explosive && tactical.distToHuman < weapon.radius + 50) {
+    shouldShoot = false; // Avoid self-damage
+  }
+
+  // Don't shoot through cover unless weapon pierces
+  if (!weapon.piercing && !hasLineOfSight(cpu, aimTarget)) {
+    shouldShoot = false;
+  }
+
+  shooting.shoot = shouldShoot;
+  return shooting;
+}
+
+// Calculate abilities (reload, dash, ultimate)
+function calculateAbilities(cpu, human, strategy, tactical) {
+  var weapon = WEAPONS[cpu.weaponLevel];
+  var abilities = { reload: false, dash: false, ult: false };
+
+  // Smart reloading
+  if (cpu.ammo <= 0 && !weapon.melee) {
+    abilities.reload = true;
+  } else if (cpu.ammo <= weapon.ammo * 0.2 && tactical.distToHuman > 200 && !cpu.reloading) {
+    // Preemptive reload when safe
+    abilities.reload = true;
+  }
+
+  // Intelligent dash usage
+  if (cpu.dashCooldown <= 0) {
+    var dashReason = shouldUseDash(cpu, human, strategy, tactical);
+    abilities.dash = dashReason !== null;
+  }
+
+  // Strategic ultimate usage
+  if (cpu.ultCharge >= 100) {
+    var ultValue = calculateUltimateValue(cpu, human, strategy, tactical);
+    abilities.ult = ultValue > 0.6;
+  }
+
+  return abilities;
+}
+
+// Helper functions for advanced AI
+function findNearestCover(player) {
+  var nearest = null;
+  var minDist = Infinity;
+
+  for (var i = 0; i < state.walls.length; i++) {
+    var wall = state.walls[i];
+    if (!isSolidWall(wall)) continue;
+
+    var dist = Math.hypot(wall.x + wall.w/2 - player.x, wall.y + wall.h/2 - player.y);
+    if (dist < minDist) {
+      minDist = dist;
+      nearest = { wall: wall, distance: dist };
+    }
+  }
+
+  return nearest;
+}
+
+function predictPlayerPosition(player, timeMs) {
+  return {
+    x: player.x + player.vx * (timeMs / 16.67), // Assume 60 FPS
+    y: player.y + player.vy * (timeMs / 16.67)
+  };
+}
+
+function calculateOptimalAimPoint(cpu, human, weapon, tactical) {
+  // Lead the target based on weapon projectile speed
+  var leadTime = tactical.distToHuman / (weapon.speed * 60); // Convert to seconds
+  var predicted = {
+    x: human.x + human.vx * leadTime * 30, // Scale for game units
+    y: human.y + human.vy * leadTime * 30
+  };
+
+  // Add weapon-specific aiming adjustments
+  if (weapon.spread > 0.1) {
+    // For spread weapons, aim at center of mass
+    return predicted;
+  } else if (weapon.name === 'SNIPER' || weapon.name === 'RAILGUN') {
+    // For precision weapons, predict further ahead
+    predicted.x += human.vx * leadTime * 15;
+    predicted.y += human.vy * leadTime * 15;
+  }
+
+  return predicted;
+}
+
+function calculateShotProbability(cpu, human, weapon, tactical, aimAccuracy) {
+  var base = 0.9; // High base accuracy for super smart AI
+
+  // Adjust for distance
+  var optimalRange = weapon.melee ? 40 : (weapon.name.includes('SNIPER') ? 300 : 150);
+  var distanceFactor = 1.0 - Math.abs(tactical.distToHuman - optimalRange) / 500;
+
+  // Adjust for accuracy
+  var accuracyFactor = 1.0 - (aimAccuracy / 0.5);
+
+  // Adjust for tactical situation
+  var tacticalFactor = 1.0;
+  if (cpu.hp < 30) tacticalFactor -= 0.2; // Less accurate when desperate
+  if (human.hp < 30) tacticalFactor += 0.1; // More focused when enemy is low
+
+  return Math.max(0.1, base * distanceFactor * accuracyFactor * tacticalFactor);
+}
+
+function shouldUseDash(cpu, human, strategy, tactical) {
+  // Escape danger
+  if (cpu.hp < 40 && tactical.distToHuman < 120) return 'escape';
+
+  // Close distance for melee
+  if (WEAPONS[cpu.weaponLevel].melee && tactical.distToHuman > 100) return 'engage';
+
+  // Dodge incoming projectiles
+  if (tactical.bulletDanger > 0.7) return 'dodge';
+
+  // Tactical positioning
+  if (strategy.mode === 'hunt' && tactical.distToHuman > strategy.preferredDistance + 100) return 'hunt';
+
+  return null;
+}
+
+function calculateUltimateValue(cpu, human, strategy, tactical) {
+  var value = 0.0;
+
+  // Distance factor - ultimates are usually close-range
+  if (tactical.distToHuman < 200) value += 0.4;
+  if (tactical.distToHuman < 100) value += 0.3;
+
+  // Health advantage
+  if (cpu.hp > human.hp) value += 0.2;
+
+  // Strategic timing
+  if (strategy.mode === 'hunt' || strategy.aggressiveness > 0.7) value += 0.3;
+
+  // Weapon advantage
+  if (WEAPONS[cpu.weaponLevel].dmg > 50) value += 0.2;
+
+  return Math.min(1.0, value);
+}
+
+function avoidObstacles(cpu, moveX, moveY) {
+  var newMoveX = moveX;
+  var newMoveY = moveY;
+  var avoidanceForce = 0;
+
+  // Check canvas boundaries first and prevent movement outside
+  var futureTestX = cpu.x + moveX * 30;
+  var futureTestY = cpu.y + moveY * 30;
+
+  if (futureTestX - cpu.r < 0) {
+    newMoveX = Math.max(0, newMoveX); // Don't move left if at left edge
+  }
+  if (futureTestX + cpu.r > W) {
+    newMoveX = Math.min(0, newMoveX); // Don't move right if at right edge
+  }
+  if (futureTestY - cpu.r < 0) {
+    newMoveY = Math.max(0, newMoveY); // Don't move up if at top edge
+  }
+  if (futureTestY + cpu.r > H) {
+    newMoveY = Math.min(0, newMoveY); // Don't move down if at bottom edge
+  }
+
+  // Collect all collision risks
+  var collisionRisks = [];
+  var checkRadius = 50; // Shorter but more responsive radius
+
+  for (var dist = 25; dist <= checkRadius; dist += 15) {
+    var futureX = cpu.x + newMoveX * dist;
+    var futureY = cpu.y + newMoveY * dist;
+
+    for (var i = 0; i < state.walls.length; i++) {
+      var wall = state.walls[i];
+      if (!isSolidWall(wall)) continue;
+
+      if (circleRectCollide(futureX, futureY, cpu.r + 8, wall.x, wall.y, wall.w, wall.h)) {
+        // Find closest point on wall to CPU
+        var closestX = Math.max(wall.x, Math.min(futureX, wall.x + wall.w));
+        var closestY = Math.max(wall.y, Math.min(futureY, wall.y + wall.h));
+
+        var avoidX = cpu.x - closestX;
+        var avoidY = cpu.y - closestY;
+        var distToWall = Math.hypot(avoidX, avoidY);
+
+        if (distToWall > 0) {
+          var forceStr = (checkRadius - dist + 25) / checkRadius; // Stronger force for closer obstacles
+          collisionRisks.push({
+            x: avoidX / distToWall,
+            y: avoidY / distToWall,
+            force: forceStr
+          });
+        }
+      }
+    }
+  }
+
+  // If we have collision risks, calculate smart avoidance
+  if (collisionRisks.length > 0) {
+    var totalAvoidX = 0;
+    var totalAvoidY = 0;
+    var totalForce = 0;
+
+    for (var j = 0; j < collisionRisks.length; j++) {
+      var risk = collisionRisks[j];
+      totalAvoidX += risk.x * risk.force;
+      totalAvoidY += risk.y * risk.force;
+      totalForce += risk.force;
+    }
+
+    if (totalForce > 0) {
+      totalAvoidX /= totalForce;
+      totalAvoidY /= totalForce;
+
+      // Blend avoidance with original movement intention
+      var avoidStrength = Math.min(1.0, totalForce);
+      newMoveX = moveX * (1 - avoidStrength) + totalAvoidX * avoidStrength;
+      newMoveY = moveY * (1 - avoidStrength) + totalAvoidY * avoidStrength;
+
+      // If completely blocked, try alternative directions
+      if (avoidStrength > 0.8) {
+        var altMoves = [
+          { x: -moveY, y: moveX },   // 90 degrees left
+          { x: moveY, y: -moveX },   // 90 degrees right
+          { x: -moveX, y: -moveY },  // 180 degrees back
+          { x: totalAvoidX, y: totalAvoidY } // Pure avoidance
+        ];
+
+        // Test which alternative direction is best
+        var bestMove = { x: newMoveX, y: newMoveY };
+        var bestScore = -1;
+
+        for (var k = 0; k < altMoves.length; k++) {
+          var testX = cpu.x + altMoves[k].x * 30;
+          var testY = cpu.y + altMoves[k].y * 30;
+          var blocked = false;
+
+          // Check boundaries first
+          if (testX - cpu.r < 0 || testX + cpu.r > W || testY - cpu.r < 0 || testY + cpu.r > H) {
+            blocked = true;
+          }
+
+          if (!blocked) {
+            for (var w = 0; w < state.walls.length; w++) {
+              var testWall = state.walls[w];
+              if (!isSolidWall(testWall)) continue;
+              if (circleRectCollide(testX, testY, cpu.r + 5, testWall.x, testWall.y, testWall.w, testWall.h)) {
+                blocked = true;
+                break;
+              }
+            }
+          }
+
+          if (!blocked) {
+            // Score based on how close it is to original movement intention
+            var score = altMoves[k].x * moveX + altMoves[k].y * moveY;
+            if (score > bestScore) {
+              bestScore = score;
+              bestMove = altMoves[k];
+            }
+          }
+        }
+
+        newMoveX = bestMove.x;
+        newMoveY = bestMove.y;
+      }
+    }
+  }
+
+  // Emergency stuck check - if CPU hasn't moved much, try random direction
+  if (!cpu.lastPos) cpu.lastPos = { x: cpu.x, y: cpu.y, time: 0 };
+
+  var timeDiff = state.time - cpu.lastPos.time;
+  if (timeDiff > 500) { // Check every 500ms
+    var distMoved = Math.hypot(cpu.x - cpu.lastPos.x, cpu.y - cpu.lastPos.y);
+    if (distMoved < 20) { // Barely moved in 500ms - likely stuck
+      var escapeAngle = Math.random() * Math.PI * 2;
+      newMoveX = Math.cos(escapeAngle);
+      newMoveY = Math.sin(escapeAngle);
+    }
+    cpu.lastPos = { x: cpu.x, y: cpu.y, time: state.time };
+  }
+
+  return { x: newMoveX, y: newMoveY };
+}
+
+// Stub functions for additional advanced features
+function isInDangerZone(player) { return false; }
+function calculateControlledArea(cpu, human) { return 0; }
+function findNearbyPowerups(player) { return []; }
+function calculatePowerupPriority(cpu, human) { return 0; }
+function calculateThreatLevel(cpu, human) { return 0.5; }
+function findEscapePaths(cpu, human) { return []; }
+function findNearbyBarrels(player) { return []; }
+function calculateAirstrikeRisk(player) { return 0; }
+function calculateIncomingBulletDanger(player) { return 0; }
+function findOptimalSnipePosition(cpu, human, tactical) { return cpu; }
+function seekCover(cpu, human, tactical) { return { x: 0, y: 0 }; }
+function avoidExplosiveBarrels(cpu, barrels) { return { x: 0, y: 0 }; }
+function hasLineOfSight(from, to) { return true; }
 
 function handlePlayerInput(p, ctl, dt){
   if (!p.alive) return;
@@ -2014,7 +2652,7 @@ function drawHUD(){
   ctx.fillStyle = 'rgba(180,180,220,0.5)';
   ctx.font = '11px Courier New';
   ctx.textAlign = 'center';
-  ctx.fillText('R = restart  •  P = pause', W/2, H - 10);
+  ctx.fillText('R = restart  •  Z = pause', W/2, H - 10);
 }
 
 function drawPlayerHUD(p, x, y){
@@ -2028,7 +2666,7 @@ function drawPlayerHUD(p, x, y){
   ctx.fillStyle = p.color;
   ctx.font = 'bold 16px Courier New';
   ctx.textAlign = 'left';
-  ctx.fillText('PLAYER ' + (p.id + 1), x + 12, y + 22);
+  ctx.fillText(p.name.toUpperCase(), x + 12, y + 22);
 
   var weapon = WEAPONS[p.weaponLevel];
   ctx.fillStyle = weapon.color;
@@ -2142,19 +2780,21 @@ function drawProgress(){
     ctx.fillStyle = '#fff';
     ctx.font = '11px Courier New';
     ctx.textAlign = 'left';
-    ctx.fillText('P' + (i+1), bx - 20, by + 11);
+    var playerLabel = p.name.length > 6 ? p.name.substring(0, 6) : p.name;
+    ctx.fillText(playerLabel.toUpperCase(), bx - Math.max(20, playerLabel.length * 6), by + 11);
   }
 }
 
 // ======== WIN SCREEN ========
 function showWinScreen(winnerId){
+  backToLobbyBtn.style.display = 'none';
   overlay.classList.remove('hidden');
   overlay.innerHTML = '';
 
   var winner = document.createElement('div');
   winner.id = 'winner';
   winner.className = winnerId === 0 ? 'winner-p1' : 'winner-p2';
-  winner.textContent = 'PLAYER ' + (winnerId+1) + ' WINS!';
+  winner.textContent = state.players[winnerId].name.toUpperCase() + ' WINS!';
   overlay.appendChild(winner);
 
   var sub = document.createElement('div');
@@ -2164,9 +2804,11 @@ function showWinScreen(winnerId){
 
   var stats = document.createElement('p');
   var p1 = state.players[0], p2 = state.players[1];
+  var p1Label = p1.name;
+  var p2Label = p2.name;
   stats.innerHTML =
-    'P1 — Kills: ' + p1.kills + ' | Deaths: ' + p1.deaths + ' | Damage: ' + Math.round(p1.damageDealt) + ' | Weapon: ' + WEAPONS[p1.weaponLevel].name + '<br>' +
-    'P2 — Kills: ' + p2.kills + ' | Deaths: ' + p2.deaths + ' | Damage: ' + Math.round(p2.damageDealt) + ' | Weapon: ' + WEAPONS[p2.weaponLevel].name;
+    p1Label + ' — Kills: ' + p1.kills + ' | Deaths: ' + p1.deaths + ' | Damage: ' + Math.round(p1.damageDealt) + ' | Weapon: ' + WEAPONS[p1.weaponLevel].name + '<br>' +
+    p2Label + ' — Kills: ' + p2.kills + ' | Deaths: ' + p2.deaths + ' | Damage: ' + Math.round(p2.damageDealt) + ' | Weapon: ' + WEAPONS[p2.weaponLevel].name;
   overlay.appendChild(stats);
 
   var btn = document.createElement('button');
@@ -2179,6 +2821,7 @@ function showWinScreen(winnerId){
 // ======== START ========
 function startMatch(){
   overlay.classList.add('hidden');
+  backToLobbyBtn.style.display = 'block';
   resetMatch();
   state.running = true;
   state.paused = false;
@@ -2186,13 +2829,47 @@ function startMatch(){
   getAC();
 }
 
-startBtn.addEventListener('click', startMatch);
+function startSinglePlayer(){
+  gameMode = 'single';
+  updateControlsDisplay();
+  startMatch();
+}
+
+function startMultiPlayer(){
+  gameMode = 'multi';
+  updateControlsDisplay();
+  startMatch();
+}
+
+function updateControlsDisplay(){
+  var p2Controls = document.getElementById('p2Controls');
+  if (gameMode === 'single') {
+    p2Controls.style.display = 'none';
+  } else {
+    p2Controls.style.display = 'block';
+  }
+}
+
+singlePlayerBtn.addEventListener('click', startSinglePlayer);
+multiPlayerBtn.addEventListener('click', startMultiPlayer);
+
+// Back to lobby functionality
+function goBackToLobby(){
+  state.running = false;
+  state.paused = false;
+  state.winner = -1;
+  backToLobbyBtn.style.display = 'none';
+  overlay.classList.remove('hidden');
+}
+
+backToLobbyBtn.addEventListener('click', goBackToLobby);
 
 buildArena();
 state.players = [
   makePlayer(0, SPAWN_POINTS[0].x, SPAWN_POINTS[0].y, '#3a9dff'),
   makePlayer(1, SPAWN_POINTS[1].x, SPAWN_POINTS[1].y, '#ff6b3a')
 ];
+updateControlsDisplay();
 requestAnimationFrame(tick);
 
 })();
